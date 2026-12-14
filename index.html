@@ -217,7 +217,7 @@ function simularSAC(d) {
     parcelas: marcos.map(function (k) { return { numero: k, valor: parcela(k), ultima: k === d.prazo }; })
   };
 }
-function minimoEntrada(valor) { return Math.ceil(Math.round(valor * 10) / 100); }
+function minimoEntrada(valor) { return Math.ceil(Math.round(valor * 20) / 100); }
 /* Conta reversa: maior valor financiado com 1ª parcela de até pct% da renda. */
 function financiamentoMaximo(renda, prazo, taxa, pct) {
   var i = Math.pow(1 + taxa / 100, 1 / 12) - 1;
