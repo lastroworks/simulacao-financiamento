@@ -193,7 +193,7 @@ button.secundario:hover { background: var(--bege); }
     </div>
     <figure id="previa" hidden>
       <img id="previa-img" alt="Imagem da simulação de financiamento">
-      <figcaption>Se a imagem não foi salva, toque nela e segure (no computador, clique com o botão direito) para salvar ou copiar.</figcaption>
+      <figcaption id="previa-txt"></figcaption>
     </figure>
     <p class="nota">A taxa é tratada como efetiva ao ano, sem correção pela TR ou outro indexador. Os valores são uma estimativa e podem variar em relação à simulação do banco.</p>
   </div>
@@ -471,26 +471,49 @@ function salvarArquivo(blob) {
     return dl.save({ filename: "simulacao-financiamento.jpg", data: blob }).then(function () { return "salvo"; });
   }).catch(function (e) { return e && e.code === "declined" ? "recusado" : "indisponivel"; });
 }
+function ehCelular() {
+  var ua = navigator.userAgent || "";
+  var toque = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (toque && navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+}
+/* Celular: abre o menu de compartilhar. Fora do Claude usa o compartilhamento do
+   navegador; dentro do Claude, o salvamento do app abre o menu do aparelho. */
+function compartilhar(blob) {
+  var nome = "simulacao-financiamento.jpg";
+  try {
+    var arq = new File([blob], nome, { type: "image/jpeg" });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [arq] })) {
+      return navigator.share({ files: [arq], title: "Simulação de Financiamento" })
+        .then(function () { return "ok"; }, function (e) { return e && e.name === "AbortError" ? "cancelado" : "falhou"; });
+    }
+  } catch (e) {}
+  if (window.claude && window.claude.use) {
+    return window.claude.use("downloads").then(function (dl) {
+      if (!dl) return "falhou";
+      return dl.save({ filename: nome, data: blob }).then(function () { return "ok"; });
+    }).catch(function (e) { return e && e.code === "declined" ? "cancelado" : "falhou"; });
+  }
+  return Promise.resolve("falhou");
+}
 $("salvar").addEventListener("click", function () {
   if (!simAtual) return;
-  var botao = $("salvar");
+  var botao = $("salvar"), celular = ehCelular();
   botao.disabled = true;
   $("aviso").textContent = "Gerando a imagem...";
   var c = desenharImagem(simAtual);
-  var copia = copiarImagem(c);
-  gerarBlob(c, "image/jpeg", 0.92).then(function (jpg) {
-    $("previa-img").src = c.toDataURL("image/jpeg", 0.92);
-    $("previa").hidden = false;
-    return Promise.all([salvarArquivo(jpg), copia]);
-  }).then(function (res) {
-    var salvo = res[0], copiou = res[1], msg;
-    if (salvo === "salvo") msg = copiou ? "Imagem salva e copiada." : "Imagem salva. Não foi possível copiar neste aparelho.";
-    else if (copiou) msg = salvo === "recusado" ? "Imagem copiada. O arquivo não foi salvo." : "Imagem copiada. Para salvar o arquivo, use a imagem abaixo.";
-    else msg = "Use a imagem abaixo para salvar ou copiar.";
-    $("aviso").textContent = msg;
-  }).catch(function () {
-    $("aviso").textContent = "Não foi possível gerar a imagem. Tente novamente.";
-  }).then(function () { botao.disabled = !simAtual; });
+  $("previa-img").src = c.toDataURL("image/jpeg", 0.92);
+  $("previa").hidden = false;
+  $("previa-txt").textContent = celular
+    ? "Para salvar ou enviar depois, toque na imagem e segure."
+    : "Para salvar ou copiar, clique na imagem com o botão direito.";
+  var tarefa = celular
+    ? gerarBlob(c, "image/jpeg", 0.92).then(compartilhar).then(function (r) {
+        return r === "falhou" ? "Não foi possível abrir o compartilhamento. Toque na imagem e segure para salvar ou enviar." : "";
+      })
+    : copiarImagem(c).then(function (copiou) { return copiou ? "Imagem gerada e copiada." : "Imagem gerada."; });
+  tarefa.then(function (msg) { $("aviso").textContent = msg; })
+    .catch(function () { $("aviso").textContent = "Não foi possível gerar a imagem. Tente novamente."; })
+    .then(function () { botao.disabled = !simAtual; });
 });
 if (document.fonts && document.fonts.load) {
   ["400", "600", "700"].forEach(function (p) { document.fonts.load(p + ' 30px "Poppins"').catch(function () {}); });
